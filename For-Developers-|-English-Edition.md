@@ -1,33 +1,39 @@
-# **Using the `DrawCensorEffect` Function from Censor Faces**  
-
-This example demonstrates how to use the `DrawCensorEffect` function from the **Censor Faces** addon to censor NPCs in Garry’s Mod.  
-
----
-
-## **How It Works**  
-
-This script performs three main tasks:  
-
-1. **Checks if the Censor Faces addon is loaded**  
-   - During initialization, it checks whether the global function `_G.DrawCensorEffect` exists.  
-   - If the function is found, the script continues execution; otherwise, it prints an error message.  
-
-2. **Automatically applies censorship to NPCs**  
-   - Uses the `PostDrawTranslucentRenderables` hook, which is called after translucent objects are rendered.  
-   - Iterates through all NPCs on the map and applies censorship if they are within 5000 units of the player.  
-
-3. **Allows manual censorship using the `censor_all_npcs` command**  
-   - Creates a console command (`censor_all_npcs`) that can be executed manually.  
-   - Starts a `RenderScreenspaceEffects` hook that censors all NPCs for 5 seconds.  
-
----
-
-## **Code Breakdown**  
-
-### **1. Checking for Censor Faces**  
-
-```lua
-hook.Add("Initialize", "ExternalCensorExample_Initialize", function()
+<h1><strong>Using the <code>DrawCensorEffect</code> Function from Censor Faces</strong></h1>
+<p><strong>(Updated for <code>my_addon</code> v1.1 Release Build)</strong></p>
+<p>This guide explains how to integrate the <code>DrawCensorEffect</code> function from the <strong>Censor Faces</strong> addon into your Garry’s Mod project, including the new <strong>face-only censorship</strong> feature.</p>
+<hr>
+<h2><strong>🆕 What's New in v1.1 (2025.06.17 Release Build)</strong></h2>
+<p>Two new elements were introduced in the latest build:</p>
+<ul>
+<li>
+<p><code>censor_faces_only</code> (parameter): New argument passed to <code>DrawCensorEffect</code> to apply censorship <strong>only to character faces</strong>.</p>
+</li>
+<li>
+<p><code>local censor_faces_only = 1</code>: Local flag controlling whether censorship targets full body or just the face.</p>
+</li>
+</ul>
+<p>These changes give more precise control over how censorship is applied to NPCs.</p>
+<hr>
+<h2><strong>How It Works</strong></h2>
+<p>The updated script performs these tasks:</p>
+<ol>
+<li>
+<p><strong>Checks if the Censor Faces addon is loaded</strong></p>
+</li>
+<li>
+<p><strong>Automatically applies censorship to nearby NPCs</strong></p>
+</li>
+<li>
+<p><strong>Allows manual censorship through a console command</strong></p>
+</li>
+<li>
+<p><strong>Supports face-only censorship via new parameter</strong></p>
+</li>
+</ol>
+<hr>
+<h2><strong>Code Overview (v1.1)</strong></h2>
+<h3>✅ 1. Initialization and Addon Check</h3>
+<pre><code class="language-lua">hook.Add("Initialize", "ExternalCensorExample_Initialize", function()
     if _G.DrawCensorEffect then
         print("[Censor Faces] External module loaded successfully")
     else
@@ -35,73 +41,65 @@ hook.Add("Initialize", "ExternalCensorExample_Initialize", function()
         return
     end
 end)
-```
-This code:  
-- Waits for the game to initialize (`Initialize` hook).  
-- Checks if the global function `_G.DrawCensorEffect` exists.  
-- If the function is missing, it prints an error and stops execution.  
-
-### **2. Automatic NPC Censorship**  
-
-```lua
-hook.Add("PostDrawTranslucentRenderables", "ExternalCensorExample_NPCCensor", function()
+</code></pre>
+<h3>✅ 2. Local Configuration (With New Option)</h3>
+<pre><code class="language-lua">local local_censor_size = 64  -- Size of the mosaic effect
+local local_censor_effect = "mosaic"  -- Censoring style
+local local_new_size_handler = false  -- Advanced size handling toggle
+local censor_faces_only = 1  -- 🆕 NEW: Apply effect only to faces
+</code></pre>
+<h3>✅ 3. Core Function: <code>ApplyCensorship(npc)</code></h3>
+<p>Encapsulates the censoring logic for reuse:</p>
+<pre><code class="language-lua">local function ApplyCensorship(npc)
     if not _G.DrawCensorEffect then return end
-    
-    local local_censor_size = 64
-    local local_censor_effect = "mosaic"
-    local local_new_size_handler = false
+
+    local tex = GetRenderTargetEx("Unrecord_CensorFaces_RT_" .. (ScrH() / 8), 
+        (ScrH() / 8) * ScrW() / ScrH(), 
+        ScrH() / 8, 
+        RT_SIZE_DEFAULT, 
+        MATERIAL_RT_DEPTH_NONE, 
+        0, 
+        CREATERENDERTARGETFLAGS_UNFILTERABLE_OK,
+        IMAGE_FORMAT_DEFAULT)
+
+    if not tex then return end
+
+    render.CopyRenderTargetToTexture(tex)
+
+    _G.DrawCensorEffect(
+        npc,                     -- Entity to censor
+        false,                   -- is_player
+        false,                   -- is_local_player
+        local_censor_effect,     -- Effect type
+        local_censor_size,       -- Size of the censor
+        1.15,                    -- Blur scale
+        tex,                     -- Render target texture
+        local_new_size_handler,  -- Use new size handling
+        censor_faces_only        -- 🆕 Only censor the face
+    )
+end
+</code></pre>
+<hr>
+<h3>✅ 4. Automatic Real-Time Censorship</h3>
+<pre><code class="language-lua">hook.Add("PostDrawTranslucentRenderables", "ExternalCensorExample_NPCCensor", function()
+    if not _G.DrawCensorEffect then return end
 
     for _, npc in ipairs(ents.FindByClass("npc_*")) do
-        if npc:GetPos():Distance(LocalPlayer():GetPos()) < 5000 then
-            local tex = GetRenderTargetEx("Unrecord_CensorFaces_RT_" .. (ScrH() / 8), 
-            (ScrH() / 8) * ScrW() / ScrH(), 
-            ScrH() / 8, 
-            RT_SIZE_DEFAULT, 
-            MATERIAL_RT_DEPTH_NONE, 
-            0, 
-            CREATERENDERTARGETFLAGS_UNFILTERABLE_OK,
-            IMAGE_FORMAT_DEFAULT)
-
-            if not tex then return end
-            render.CopyRenderTargetToTexture(tex)
-
-            _G.DrawCensorEffect(
-                npc,
-                false,
-                false,
-                local_censor_effect,
-                local_censor_size,
-                1.15,
-                tex,
-                local_new_size_handler
-            )
+        if npc:GetPos():Distance(LocalPlayer():GetPos()) &lt; 5000 then
+            ApplyCensorship(npc)
         end
     end
 end)
-```
-
-**How It Works:**  
-- Inside the `PostDrawTranslucentRenderables` hook, it searches for all NPCs.  
-- If an NPC is within 5000 units of the player, censorship is applied.  
-- `DrawCensorEffect` is called with local parameters:  
-  - `local_censor_size` – size of the mosaic effect.  
-  - `local_censor_effect` – type of effect (e.g., `"mosaic"`).  
-  - `local_new_size_handler` – flag for using an alternative size handling method.  
-
-### **3. Manually Triggering NPC Censorship**  
-
-```lua
-concommand.Add("censor_all_npcs", function()
+</code></pre>
+<hr>
+<h3>✅ 5. Manual Censorship Command</h3>
+<pre><code class="language-lua">concommand.Add("censor_all_npcs", function()
     if not _G.DrawCensorEffect then 
         print("[Censor Faces] Error: Main module not found!")
         return 
     end
 
     print("[Censor Faces] Applying censorship to all NPCs...")
-
-    local local_censor_size = 64
-    local local_censor_effect = "mosaic"
-    local local_new_size_handler = false
 
     local dscale = ScrH() / 8
     local tex = GetRenderTarget("Unrecord_CensorFaces_RT_"..dscale, dscale * ScrW() / ScrH(), dscale)
@@ -110,16 +108,7 @@ concommand.Add("censor_all_npcs", function()
         render.CopyRenderTargetToTexture(tex)
 
         for _, npc in ipairs(ents.FindByClass("npc_*")) do
-            _G.DrawCensorEffect(
-                npc,
-                false,
-                false,
-                local_censor_effect,
-                local_censor_size,
-                1.15,
-                tex,
-                local_new_size_handler
-            )
+            ApplyCensorship(npc)
         end
     end)
 
@@ -128,34 +117,71 @@ concommand.Add("censor_all_npcs", function()
         print("[Censor Faces] Custom NPC censorship ended.")
     end)
 end)
-```
+</code></pre>
+<hr>
+<h2><strong>Usage Guide</strong></h2>
+<h3>✅ Script Installation</h3>
+<ul>
+<li>
+<p>Place the updated <code>my_code.lua</code> file inside your addon at:</p>
+<pre><code>lua/autorun/client/my_code.lua
+</code></pre>
+</li>
+<li>
+<p>Confirm <strong>Censor Faces</strong> addon is installed and active.</p>
+</li>
+</ul>
+<h3>✅ Automatic NPC Censorship</h3>
+<ul>
+<li>
+<p>The script will auto-censor NPCs within a 5000-unit radius of the player in real time.</p>
+</li>
+</ul>
+<h3>✅ Manual Censorship Command</h3>
+<ul>
+<li>
+<p>Open the developer console (<code>~</code>)</p>
+</li>
+<li>
+<p>Enter:</p>
+<pre><code>censor_all_npcs
+</code></pre>
+</li>
+<li>
+<p>All NPCs will be censored for 5 seconds.</p>
+</li>
+</ul>
+<h3>✅ Enable Face-Only Censorship (Optional)</h3>
+<ul>
+<li>
+<p>Make sure this setting is active in the script:</p>
+<pre><code class="language-lua">local censor_faces_only = 1
+</code></pre>
+</li>
+<li>
+<p>This ensures only <strong>NPC faces</strong> are censored (not the whole body).</p>
+</li>
+</ul>
+<hr>
+<h2>✅ Summary</h2>
 
-**How It Works:**  
-- Defines the console command `censor_all_npcs`.  
-- Creates a temporary hook (`RenderScreenspaceEffects`) to apply censorship.  
-- Censorship lasts for 5 seconds before the hook is removed.  
+Feature | Supported
+-- | --
+Automatic NPC Censorship | ✅
+Manual Censorship Command | ✅
+Face-only Censorship | ✅ (NEW)
 
----
 
-## **How to Use**  
+<hr>
+<h2>📦 <code>my_addon</code> - Version 1.1 (Release Build)</h2>
+<pre><code>Author: diopop1  
+Build: 1.1 Release Build
+Date: 2025.06.17  
 
-### **1. Adding the Script**  
-- Place this script in your addon’s `lua` folder, inside `autorun/client/`.  
-- Ensure the **Censor Faces** addon is installed and running.  
+Changelog:
+* Added `censor_faces_only` param for face-specific censorship.
+* Modularized effect application using `ApplyCensorship(npc)`.
+</code></pre>
+<hr>
+[Basic example.zip](https://github.com/user-attachments/files/20777764/Basic.example.zip)
 
-### **2. Enabling Automatic Censorship**  
-- The script will automatically censor NPCs within 5000 units of the player.  
-
-### **3. Manually Censoring NPCs**  
-- Open the developer console (`~` key).  
-- Type:  
-  ```
-  censor_all_npcs
-  ```
-- This will apply censorship to all NPCs for 5 seconds.  
-
----
-
-Now your addon can integrate with **Censor Faces** and dynamically apply censorship! 🚀
-
-[Basic example.zip](https://github.com/user-attachments/files/19213180/my_addon.zip)
