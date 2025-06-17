@@ -183,5 +183,6 @@ Changelog:
 * Modularized effect application using `ApplyCensorship(npc)`.
 </code></pre>
 <hr>
-[Basic example.zip](https://github.com/user-attachments/files/20777764/Basic.example.zip)
+
+[Basic example v1.1.zip](https://github.com/user-attachments/files/20777764/Basic.example.zip)
 
